@@ -2256,7 +2256,7 @@ Rules: only include actions the user clearly asked for; use an empty actions arr
     }
 
     /// Pick the English or German variant of a notification string.
-    fn tr<'a>(en: &'a str, de: &'a str) -> &'a str {
+    pub fn tr<'a>(en: &'a str, de: &'a str) -> &'a str {
         if ui_lang_is_de() { de } else { en }
     }
 
@@ -3044,7 +3044,7 @@ pub use imp::{
     asr_free_for_background, ask_mode_down, ask_mode_up, check_and_install_update, command_mode_down, command_mode_up,
     cleanup_text_on_demand, dictation_key_down, dictation_key_up, download_model, file_transcripts,
     import_contacts, model_status, snippet_suggestions, transcribe_audio_file,
-    transcribe_audio_file_local,
+    tr, transcribe_audio_file_local,
 };
 #[cfg(not(target_os = "macos"))]
 pub fn dictation_key_down() {}

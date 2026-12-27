@@ -5548,6 +5548,7 @@ version = "0.1.1"
 dependencies = [
  "anyhow",
  "arboard",
+ "base64 0.22.1",
  "block2",
  "keyring",
  "libc",
@@ -5568,6 +5569,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-notification",
  "tracing",
+ "uuid",
  "whimpr-asr",
  "whimpr-audio",
  "whimpr-cleanup",

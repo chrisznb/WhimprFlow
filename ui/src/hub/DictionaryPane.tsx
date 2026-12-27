@@ -274,8 +274,8 @@ export function DictionaryPane() {
 
   return (
     <div style={{ maxWidth: 760 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
-        <div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
+        <div style={{ flex: "1 1 240px" }}>
           <h1
             style={{
               fontFamily: font.serif,

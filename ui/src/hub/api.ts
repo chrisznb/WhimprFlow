@@ -578,3 +578,63 @@ export async function waTranscribe(id: number, path: string): Promise<string | n
     return null;
   }
 }
+
+/// "Sign in with publik" (src-tauri/src/publik_gate.rs).
+export interface PublikGate {
+  screen: "checking" | "sign_in" | "signing_in" | "unreachable" | "open";
+  message: string | null;
+}
+
+export async function publikGateState(): Promise<PublikGate> {
+  try {
+    return await invoke<PublikGate>("publik_gate_state");
+  } catch {
+    // Only the browser preview has no gate. In the app an error keeps it shut.
+    const preview = !("__TAURI_INTERNALS__" in window);
+    return { screen: preview ? "open" : "checking", message: null };
+  }
+}
+
+export async function publikGatePress(): Promise<void> {
+  try {
+    await invoke<void>("publik_gate_press");
+  } catch {
+    /* browser preview */
+  }
+}
+
+export async function onPublikGate(cb: (gate: PublikGate) => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    return await listen<PublikGate>("whimpr://publik/gate", (e) => cb(e.payload));
+  } catch {
+    return () => {};
+  }
+}
+
+export async function appVersion(): Promise<string | undefined> {
+  try {
+    const { getVersion } = await import("@tauri-apps/api/app");
+    return await getVersion();
+  } catch {
+    return undefined;
+  }
+}
+
+/// The report leaves through Rust, so the publik key stays out of this page.
+export async function sendBugReport(report: PublikReportData): Promise<PublikReportAnswer> {
+  const { description, email, screenshots } = report;
+  return await invoke<PublikReportAnswer>("publik_report", {
+    report: { description, email, screenshots },
+  });
+}
+
+/// "Report a Bug" in the tray menu.
+export async function onReportBug(cb: () => void): Promise<() => void> {
+  try {
+    const { listen } = await import("@tauri-apps/api/event");
+    return await listen("whimpr://report-bug", () => cb());
+  } catch {
+    return () => {};
+  }
+}

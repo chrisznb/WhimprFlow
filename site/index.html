@@ -225,7 +225,7 @@
       <a class="btn btn-primary btn-lg" href="https://github.com/chrisznb/WhimprFlow/releases/latest">Download for macOS</a>
       <a class="btn btn-ghost btn-lg" href="https://github.com/chrisznb/WhimprFlow">View the source</a>
     </div>
-    <p class="platforms" data-reveal>Apple Silicon, macOS 14 and later. No account, no subscription, no upload.</p>
+    <p class="platforms" data-reveal>Apple Silicon, macOS 14 and later. Free, with a publik account. No subscription.</p>
 
     <div style="margin-top:52px">
       <span class="pill" aria-hidden="true"><canvas id="wave" width="264" height="60"></canvas></span>
@@ -319,11 +319,11 @@
     <div class="wrap">
       <div class="privacy">
         <h2>Your voice stays yours.</h2>
-        <p>Most dictation tools ship your audio to a server you cannot see. WhimprFlow does the whole thing on your Mac: recording, transcription, cleanup. Offline works, because there is nothing to be online for.</p>
+        <p>Most dictation tools ship your audio to a server you cannot see. WhimprFlow does the whole thing on your Mac: recording, transcription, cleanup. It goes online when it starts, to check your sign-in, and dictation then runs without a connection.</p>
         <div class="privacy-points">
-          <div class="pp"><b>No account</b><span>Nothing to sign up for, nothing to cancel, no email address needed.</span></div>
-          <div class="pp"><b>No audio leaves</b><span>Speech is transcribed on device with Whisper. Airplane mode changes nothing.</span></div>
-          <div class="pp"><b>Cloud is opt-in</b><span>Prefer a cloud engine for cleanup? Bring your own key. Off by default.</span></div>
+          <div class="pp"><b>One free account</b><span>You sign in with publik once. publik counts when the app runs. The app does not send it your recordings or your transcripts.</span></div>
+          <div class="pp"><b>No audio leaves</b><span>Speech is transcribed on device with Whisper, unless you pick a cloud engine yourself.</span></div>
+          <div class="pp"><b>Cloud is opt-in</b><span>Prefer a cloud engine for speech or cleanup? Bring your own key. Off by default.</span></div>
           <div class="pp"><b>Readable source</b><span>MIT licensed on GitHub. Read it, fork it, or build it yourself.</span></div>
         </div>
       </div>
@@ -345,7 +345,11 @@
       </details>
       <details>
         <summary>Does it work offline?</summary>
-        <p>Completely, once the speech model is downloaded. That download happens inside the app on first launch, one click, no terminal.</p>
+        <p>Dictation does, once the app is running and the speech model is downloaded. That download happens inside the app, one click, no terminal. Starting the app needs a connection for a moment, because it checks your publik sign-in.</p>
+      </details>
+      <details>
+        <summary>Why do I need a publik account?</summary>
+        <p>WhimprFlow is distributed through <a href="https://publikhq.com">publik</a>, and every app there opens with its sign-in. publik receives a random install ID, the app version, your system and your account, and counts when the app runs. The README explains how to turn the counting off.</p>
       </details>
       <details>
         <summary>How good is it in German?</summary>
