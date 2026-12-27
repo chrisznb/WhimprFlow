@@ -11,6 +11,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = { workspace = true }
 
 [dependencies]
 whimpr-core = { path = "../crates/whimpr-core" }
@@ -34,6 +35,9 @@ tauri-plugin-notification = "2.3.3"
 # database is only ever opened read-only.
 rusqlite = { version = "0.32", features = ["bundled"] }
 libc = "0.2"
+# publik.rs (install id) and publik_report.rs (screenshots from the page).
+uuid = { version = "1", features = ["v4"] }
+base64 = "0.22"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Windows platform layer (low-level keyboard hook, SendInput paste, foreground-app

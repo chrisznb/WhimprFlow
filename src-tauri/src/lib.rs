@@ -12,6 +12,9 @@ mod learning;
 mod hotkey;
 mod local_llm;
 mod paste;
+mod publik;
+mod publik_gate;
+mod publik_report;
 mod whatsapp;
 #[cfg(target_os = "windows")]
 mod win;
@@ -26,7 +29,7 @@ use tauri::{
 };
 
 const OVERLAY_LABEL: &str = "whimpr_bar";
-const HUB_LABEL: &str = "main";
+pub(crate) const HUB_LABEL: &str = "main";
 
 #[derive(Clone, Serialize)]
 struct BarStatePayload {
@@ -287,7 +290,7 @@ fn spawn_hover_watcher(overlay: WebviewWindow) {
 #[cfg(not(target_os = "macos"))]
 fn spawn_hover_watcher(_overlay: WebviewWindow) {}
 
-fn build_overlay(app: &tauri::App) -> tauri::Result<WebviewWindow> {
+fn build_overlay(app: &tauri::AppHandle) -> tauri::Result<WebviewWindow> {
     let overlay = WebviewWindowBuilder::new(
         app,
         OVERLAY_LABEL,
@@ -347,13 +350,32 @@ fn build_overlay(app: &tauri::App) -> tauri::Result<WebviewWindow> {
     Ok(overlay)
 }
 
-fn build_hub(app: &tauri::App) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, HUB_LABEL, WebviewUrl::App("index.html".into()))
+fn build_hub(app: &tauri::AppHandle, page: &str) -> tauri::Result<WebviewWindow> {
+    WebviewWindowBuilder::new(app, HUB_LABEL, WebviewUrl::App(page.into()))
         .title("WhimprFlow")
         .inner_size(920.0, 640.0)
         .min_inner_size(720.0, 480.0)
         .visible(true)
         .build()
+}
+
+/// Bring the Hub to the front, with the bug report page on top when asked. The
+/// red button destroys the window, so it may have to be built again; a new
+/// window reads the request from its address, an open one gets an event.
+fn show_hub(app: &tauri::AppHandle, report_bug: bool) {
+    let Some(w) = app.get_webview_window(HUB_LABEL) else {
+        let page = if report_bug { "index.html#report-bug" } else { "index.html" };
+        if let Err(e) = build_hub(app, page) {
+            eprintln!("[whimpr] hub window: {e}");
+        }
+        return;
+    };
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+    if report_bug {
+        let _ = app.emit_to(HUB_LABEL, "whimpr://report-bug", ());
+    }
 }
 
 fn emit_bar_state(app: &tauri::AppHandle, state: &'static str) {
@@ -912,6 +934,104 @@ fn set_api_key(provider: String, key: String) -> Result<(), String> {
     Ok(())
 }
 
+/// The app itself: login item, pill, hotkeys, background work and tray. Runs
+/// once, after the sign-in (publik_gate.rs), so nothing here happens before it.
+fn start(app: &tauri::AppHandle) -> tauri::Result<()> {
+    // Start at login (visible as a normal login item in System Settings).
+    {
+        use tauri_plugin_autostart::ManagerExt;
+        let al = app.autolaunch();
+        if !al.is_enabled().unwrap_or(false) {
+            if let Err(e) = al.enable() {
+                eprintln!("[whimpr] autostart enable failed: {e}");
+            } else {
+                eprintln!("[whimpr] autostart at login enabled");
+            }
+        }
+    }
+
+    load_overlay_anchor();
+    let overlay = build_overlay(app)?;
+    spawn_hover_watcher(overlay.clone());
+
+    // Wire the Fn key to the pill via the real state machine.
+    hotkey::install(app.clone());
+
+    spawn_whatsapp_sync();
+
+    // Global transform shortcuts (Alt+1/2/3 by default).
+    register_transform_shortcuts(app);
+
+    let open = MenuItem::with_id(app, "open", "Open WhimprFlow", true, None::<&str>)?;
+    let copy_last =
+        MenuItem::with_id(app, "copy_last", "Copy last dictation", true, None::<&str>)?;
+    let check_update =
+        MenuItem::with_id(app, "check_update", "Check for updates", true, None::<&str>)?;
+    let demo_rec =
+        MenuItem::with_id(app, "demo_rec", "Demo: recording", true, None::<&str>)?;
+    let demo_idle = MenuItem::with_id(app, "demo_idle", "Demo: idle", true, None::<&str>)?;
+    let report_bug = MenuItem::with_id(app, "report_bug", tray_report_label(), true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit WhimprFlow", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &copy_last, &check_update, &report_bug, &sep, &quit])?;
+
+    let mut tray = TrayIconBuilder::new()
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            // Left click brings the Hub to the front (menu stays on right click).
+            if let tauri::tray::TrayIconEvent::Click {
+                button: tauri::tray::MouseButton::Left,
+                button_state: tauri::tray::MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_hub(tray.app_handle(), false);
+            }
+        })
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => show_hub(app, false),
+            "report_bug" => show_hub(app, true),
+            "check_update" => {
+                let current = app.package_info().version.to_string();
+                hotkey::check_and_install_update(current);
+            }
+            "copy_last" => {
+                if let Some(text) = hotkey::last_dictation() {
+                    if let Ok(mut cb) = arboard::Clipboard::new() {
+                        let _ = cb.set_text(text);
+                    }
+                }
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    // Monochrome template icon: macOS tints it white/black to match the
+    // menu bar automatically (instead of the full-color app icon).
+    match tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")) {
+        Ok(icon) => {
+            tray = tray.icon(icon).icon_as_template(true);
+        }
+        Err(_) => {
+            if let Some(icon) = app.default_window_icon().cloned() {
+                tray = tray.icon(icon);
+            }
+        }
+    }
+    tray.build(app)?;
+
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn tray_report_label() -> &'static str {
+    hotkey::tr("Report a Bug", "Fehler melden")
+}
+#[cfg(not(target_os = "macos"))]
+fn tray_report_label() -> &'static str {
+    "Report a Bug"
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_autostart::init(
@@ -966,7 +1086,10 @@ pub fn run() {
             request_microphone,
             request_accessibility,
             request_input_monitoring,
-            set_api_key
+            set_api_key,
+            publik_gate::publik_gate_state,
+            publik_gate::publik_gate_press,
+            publik_report::publik_report
         ])
         .setup(|app| {
             // Menu-bar-only accessory app: no Dock icon, lives in the tray.
@@ -974,98 +1097,14 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
-            // Start at login (visible as a normal login item in System Settings).
-            {
-                use tauri_plugin_autostart::ManagerExt;
-                let al = app.autolaunch();
-                if !al.is_enabled().unwrap_or(false) {
-                    if let Err(e) = al.enable() {
-                        eprintln!("[whimpr] autostart enable failed: {e}");
-                    } else {
-                        eprintln!("[whimpr] autostart at login enabled");
-                    }
-                }
-            }
+            publik_gate::self_test(app.handle());
 
-            load_overlay_anchor();
-            let overlay = build_overlay(app)?;
-            spawn_hover_watcher(overlay.clone());
-            let hub = build_hub(app)?;
+            let hub = build_hub(app.handle(), "index.html")?;
             let _ = hub.show();
             let _ = hub.set_focus();
 
-            // Wire the Fn key to the pill via the real state machine.
-            hotkey::install(app.handle().clone());
-
-            spawn_whatsapp_sync();
-
-            // Global transform shortcuts (Alt+1/2/3 by default).
-            register_transform_shortcuts(app.handle());
-
-            let open = MenuItem::with_id(app, "open", "Open WhimprFlow", true, None::<&str>)?;
-            let copy_last =
-                MenuItem::with_id(app, "copy_last", "Copy last dictation", true, None::<&str>)?;
-            let check_update =
-                MenuItem::with_id(app, "check_update", "Check for updates", true, None::<&str>)?;
-            let demo_rec =
-                MenuItem::with_id(app, "demo_rec", "Demo: recording", true, None::<&str>)?;
-            let demo_idle = MenuItem::with_id(app, "demo_idle", "Demo: idle", true, None::<&str>)?;
-            let sep = PredefinedMenuItem::separator(app)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit WhimprFlow", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &copy_last, &check_update, &sep, &quit])?;
-
-            let mut tray = TrayIconBuilder::new()
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_tray_icon_event(|tray, event| {
-                    // Left click brings the Hub to the front (menu stays on right click).
-                    if let tauri::tray::TrayIconEvent::Click {
-                        button: tauri::tray::MouseButton::Left,
-                        button_state: tauri::tray::MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        if let Some(w) = tray.app_handle().get_webview_window(HUB_LABEL) {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                })
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => {
-                        if let Some(w) = app.get_webview_window(HUB_LABEL) {
-                            let _ = w.show();
-                            let _ = w.set_focus();
-                        }
-                    }
-                    "check_update" => {
-                        let current = app.package_info().version.to_string();
-                        hotkey::check_and_install_update(current);
-                    }
-                    "copy_last" => {
-                        if let Some(text) = hotkey::last_dictation() {
-                            if let Ok(mut cb) = arboard::Clipboard::new() {
-                                let _ = cb.set_text(text);
-                            }
-                        }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                });
-            // Monochrome template icon: macOS tints it white/black to match the
-            // menu bar automatically (instead of the full-color app icon).
-            match tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")) {
-                Ok(icon) => {
-                    tray = tray.icon(icon).icon_as_template(true);
-                }
-                Err(_) => {
-                    if let Some(icon) = app.default_window_icon().cloned() {
-                        tray = tray.icon(icon);
-                    }
-                }
-            }
-            tray.build(app)?;
-
+            // Everything else waits for "Sign in with publik".
+            publik_gate::run(app.handle(), start)?;
             Ok(())
         })
         .run(tauri::generate_context!())

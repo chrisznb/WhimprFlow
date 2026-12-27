@@ -16,6 +16,7 @@ import { WhatsAppPane } from "./WhatsAppPane";
 import { SettingsPane } from "./SettingsPane";
 import { Help } from "./Help";
 import { ComingSoon } from "./ComingSoon";
+import { mountBugButton, notePage } from "./bugButton";
 import type { IconName } from "./icons";
 import { resolveLang, setLang, type Lang } from "../i18n";
 import {
@@ -62,6 +63,9 @@ export function App() {
     refresh();
   }, []);
 
+  useEffect(() => notePage(page), [page]);
+  useEffect(() => mountBugButton(), [lang]);
+
   const update = (s: Settings) => {
     setLocalSettings(s);
     applyLang(s.language);
@@ -88,7 +92,8 @@ export function App() {
     >
       <Sidebar page={page} setPage={setPage} />
       <main style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-        <div key={page} className="wf-fade" style={{ padding: "36px 44px", margin: "0 auto", maxWidth: 1120 }}>
+        {/* 60 on the right keeps the content clear of the bug button. */}
+        <div key={page} className="wf-fade" style={{ padding: "36px 60px 36px 44px", margin: "0 auto", maxWidth: 1120 }}>
           {page === "home" && <Home />}
           {page === "assistant" && <AssistantPane />}
           {page === "transcribe" && <TranscribePane />}

@@ -7,7 +7,9 @@ import "@fontsource/figtree/700.css";
 import "@fontsource/eb-garamond/400.css";
 import "@fontsource/eb-garamond/500.css";
 import "@fontsource/eb-garamond/600.css";
-import { App } from "./App";
+import { resolveLang, setLang } from "../i18n";
+import { Root } from "./Root";
+import { setUpBugButton } from "./bugButton";
 
 const style = document.createElement("style");
 style.textContent = `
@@ -79,8 +81,12 @@ style.textContent = `
 `;
 document.head.appendChild(style);
 
+// System language until the settings are read (App.tsx), after the sign-in.
+setLang(resolveLang(undefined));
+void setUpBugButton();
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <Root />
   </React.StrictMode>,
 );
