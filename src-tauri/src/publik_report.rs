@@ -103,6 +103,14 @@ mod tests {
         assert!(!config.contains("email="));
     }
 
+    #[test]
+    fn a_key_cannot_leave_its_config_line() {
+        assert_eq!(publik::key_config("pk_aZ09-_."), "header = \"Authorization: Bearer pk_aZ09-_.\"\n");
+        for bad in ["", "sk_other", "pk_a\"\noutput = \"/tmp/x", "pk_a\nurl = x", "pk_a\r", "pk_a\\", "pk_a b", "pk_\0", "pk_\u{e4}"] {
+            assert_eq!(publik::key_config(bad), "", "{bad:?}");
+        }
+    }
+
     /// Against a server on this computer, never the real one: a report goes to people.
     #[test]
     fn a_report_arrives_with_text_picture_and_key() {

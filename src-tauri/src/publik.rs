@@ -3,7 +3,8 @@
 //   - APP_SLUG, APP_VERSION (from tauri.conf.json, see build.rs), USES_AI = false;
 //   - POST /installs does not send the name of the computer (`device_name`);
 //   - UNREACHABLE is a constant, so the gate can translate it;
-//   - origin(), curl() and key_config() are pub(crate) for publik_report.rs.
+//   - origin(), curl() and key_config() are pub(crate) for publik_report.rs;
+//   - is_key(): a key that could break out of its curl config line is refused.
 // USES_AI = false: the publik API half (Provider, offer_plan, search) is unused.
 #![allow(dead_code)]
 
@@ -66,7 +67,7 @@ pub fn credential_path() -> PathBuf { publik_dir().join("apps").join(format!("{A
 
 pub fn read_credential() -> Option<Value> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(credential_path()).ok()?).ok()?;
-    v["key"].as_str().filter(|k| k.starts_with("pk_"))?;
+    v["key"].as_str().filter(|k| is_key(k))?;
     Some(v)
 }
 fn write_credential(v: &Value) -> Result<(), String> {
@@ -103,7 +104,10 @@ pub(crate) fn curl(args: &[&str], stdin: &str) -> Result<(u16, Value), String> {
         code => Ok((code, serde_json::from_str(payload).unwrap_or(json!({})))),
     }
 }
-pub(crate) fn key_config(key: &str) -> String { format!("header = \"Authorization: Bearer {key}\"\n") }
+/// A key goes into a quoted line of a curl config, so quotes, backslashes, spaces and line breaks are out.
+fn is_key(k: &str) -> bool { k.starts_with("pk_") && k.bytes().all(|b| b.is_ascii_graphic() && b != b'"' && b != b'\\') }
+/// Empty for anything that is not a key: the call then goes out without a sign-in and publik refuses it.
+pub(crate) fn key_config(key: &str) -> String { if is_key(key) { format!("header = \"Authorization: Bearer {key}\"\n") } else { String::new() } }
 
 /// POST /api/v1/installs: this computer's publik key. Err is a readable message.
 pub fn provision() -> Result<Value, String> {
@@ -118,7 +122,7 @@ pub fn provision() -> Result<Value, String> {
         if let Some(a) = arch() { body["arch"] = json!(a); }
         let url = format!("{}/api/v1/installs", origin());
         let (code, res) = curl(&["-m", "20", "-X", "POST", &url, "-H", "content-type: application/json", "--data-binary", "@-"], &body.to_string())?;
-        let key = res["key"].as_str().or(if code == 200 { prior["key"].as_str() } else { None }).map(String::from);
+        let key = res["key"].as_str().or(if code == 200 { prior["key"].as_str() } else { None }).filter(|k| is_key(k)).map(String::from);
         if let (200 | 201, Some(key)) = (code, key) {
             let c = json!({ "key": key, "base_url": res["base_url"].as_str().map(String::from).unwrap_or_else(default_base_url),
                 "install_id": res["install_id"].as_str().unwrap_or(&install_id), "claim_url": res["claim_url"], "embed_url": res["embed_url"], "choice": prior["choice"] });
